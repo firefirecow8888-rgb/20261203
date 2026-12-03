@@ -1,13 +1,829 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>日常記帳小工具</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts (Noto Sans TC & Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          animation: {
+            'slide-down': 'slideDown 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+            'fade-in': 'fadeIn 0.2s ease-out forwards',
+          },
+          keyframes: {
+            slideDown: {
+              '0%': { opacity: '0', transform: 'translateY(-10px) scale(0.98)' },
+              '100%': { opacity: '1', transform: 'translateY(0) scale(1)' },
+            },
+            fadeIn: {
+              '0%': { opacity: '0' },
+              '100%': { opacity: '1' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 隱藏數字輸入框的預設上下箭頭，讓介面更乾淨 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+    /* 自訂捲軸樣式 */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
 </head>
-<body>
-    你好
-    謝謝
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen selection:bg-indigo-100 selection:text-indigo-700 pb-12">
+
+  <!-- 主容器：手機滿版微留白，桌面版置中卡片化呈現 -->
+  <div class="max-w-md mx-auto px-4 pt-6 sm:pt-10">
     
+    <!-- 頂部標題列 -->
+    <header class="flex items-center justify-between mb-5 px-1">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shadow-indigo-200 font-bold text-lg">
+          💰
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-tight">日常記帳本</h1>
+          <p class="text-xs text-slate-400 font-medium" id="current-date-display">載入日期中...</p>
+        </div>
+      </div>
+      <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-white text-slate-500 border border-slate-200/80 shadow-sm">
+        自動儲存中
+      </span>
+    </header>
+
+    <!-- 1. 上方區塊：總花費金額與視覺化比例條 -->
+    <section class="bg-white rounded-3xl p-6 shadow-sm border border-slate-100 mb-6 relative overflow-hidden">
+      <!-- 背景微裝飾光暈 -->
+      <div class="absolute -right-8 -top-8 w-32 h-32 bg-indigo-50 rounded-full blur-2xl opacity-70 pointer-events-none"></div>
+      
+      <div class="relative">
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-sm font-medium text-slate-500">總花費金額</span>
+          <span id="record-count-badge" class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+            0 筆紀錄
+          </span>
+        </div>
+        
+        <!-- 總金額數字 -->
+        <div class="flex items-baseline gap-1.5 my-2">
+          <span class="text-xl font-bold text-slate-400">NT$</span>
+          <span id="total-amount" class="text-4xl sm:text-5xl font-extrabold text-slate-900 tracking-tight transition-all">
+            0
+          </span>
+        </div>
+
+        <!-- 視覺化多段比例條 (Progress Bar) -->
+        <div class="mt-5">
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex gap-0.5 p-0.5" id="progress-bar-container" title="各分類花費比例">
+            <!-- 動態生成各分類色塊 -->
+            <div class="w-full h-full bg-slate-200/60 rounded-full transition-all duration-500"></div>
+          </div>
+
+          <!-- 分類比例小標籤圖例 -->
+          <div id="category-legend" class="flex flex-wrap gap-x-3 gap-y-1.5 mt-3 text-xs text-slate-500">
+            <span class="text-slate-400">尚無花費資料，點擊下方分類開始記帳</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 中間核心操作區：五大分類按鈕 -->
+    <section class="mb-5">
+      <div class="flex items-center justify-between mb-3 px-1">
+        <h2 class="text-sm font-bold text-slate-700">選擇分類新增花費</h2>
+        <span class="text-xs text-slate-400">點擊圖示輸入金額</span>
+      </div>
+
+      <div class="grid grid-cols-5 gap-2.5" id="category-buttons-grid">
+        <!-- 食 -->
+        <button type="button" data-category="food"
+          class="cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 border-transparent shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none">
+          <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-2xl mb-1.5 group-hover:scale-110 transition-transform">
+            🍜
+          </div>
+          <span class="text-xs font-bold text-slate-700">食</span>
+        </button>
+
+        <!-- 衣 -->
+        <button type="button" data-category="clothing"
+          class="cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 border-transparent shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none">
+          <div class="w-11 h-11 rounded-xl bg-pink-50 text-pink-600 flex items-center justify-center text-2xl mb-1.5 group-hover:scale-110 transition-transform">
+            👕
+          </div>
+          <span class="text-xs font-bold text-slate-700">衣</span>
+        </button>
+
+        <!-- 住 -->
+        <button type="button" data-category="housing"
+          class="cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 border-transparent shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none">
+          <div class="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl mb-1.5 group-hover:scale-110 transition-transform">
+            🏠
+          </div>
+          <span class="text-xs font-bold text-slate-700">住</span>
+        </button>
+
+        <!-- 行 -->
+        <button type="button" data-category="transport"
+          class="cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 border-transparent shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none">
+          <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-2xl mb-1.5 group-hover:scale-110 transition-transform">
+            🚌
+          </div>
+          <span class="text-xs font-bold text-slate-700">行</span>
+        </button>
+
+        <!-- 娛樂 -->
+        <button type="button" data-category="entertainment"
+          class="cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 border-transparent shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none">
+          <div class="w-11 h-11 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-2xl mb-1.5 group-hover:scale-110 transition-transform">
+            🎮
+          </div>
+          <span class="text-xs font-bold text-slate-700">娛樂</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. 動態彈出/展開的金額輸入面板 -->
+    <section id="input-panel" class="hidden mb-6 bg-white rounded-3xl p-5 shadow-lg shadow-slate-200/60 border border-slate-100 animate-slide-down">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2.5">
+          <span id="selected-cat-icon" class="w-8 h-8 rounded-lg flex items-center justify-center text-lg bg-amber-50">🍜</span>
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">新增「<span id="selected-cat-name">食</span>」花費</h3>
+          </div>
+        </div>
+        <button type="button" id="close-panel-btn" class="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors" title="關閉輸入面板">
+          ✕
+        </button>
+      </div>
+
+      <form id="expense-form" class="space-y-4">
+        <!-- 金額輸入框 -->
+        <div>
+          <label for="amount-input" class="sr-only">金額</label>
+          <div class="relative flex items-center">
+            <span class="absolute left-4 text-lg font-bold text-slate-400">NT$</span>
+            <input type="number" id="amount-input" inputmode="numeric" min="1" step="1" placeholder="0" required
+              class="w-full pl-14 pr-4 py-3.5 text-2xl font-extrabold text-slate-900 bg-slate-50 border-2 border-slate-200/80 rounded-2xl focus:bg-white focus:border-indigo-500 focus:outline-none transition-colors" />
+            <button type="button" id="clear-amount-btn" class="hidden absolute right-3 text-xs font-medium text-slate-400 hover:text-slate-600 bg-slate-200/70 px-2 py-1 rounded-lg">
+              歸零
+            </button>
+          </div>
+          <!-- 錯誤提示文字（取代 alert） -->
+          <p id="amount-error-msg" class="hidden text-xs font-medium text-rose-500 mt-1.5 pl-1">
+            請輸入大於 0 的有效金額
+          </p>
+        </div>
+
+        <!-- 快速累加金額按鈕 -->
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-medium text-slate-400 mr-1">快速加值：</span>
+          <button type="button" data-add="50" class="quick-add-btn flex-1 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200/80 active:scale-95 rounded-xl transition-all">
+            +50
+          </button>
+          <button type="button" data-add="100" class="quick-add-btn flex-1 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200/80 active:scale-95 rounded-xl transition-all">
+            +100
+          </button>
+          <button type="button" data-add="500" class="quick-add-btn flex-1 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200/80 active:scale-95 rounded-xl transition-all">
+            +500
+          </button>
+          <button type="button" data-add="1000" class="quick-add-btn flex-1 py-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200/80 active:scale-95 rounded-xl transition-all">
+            +1000
+          </button>
+        </div>
+
+        <!-- 選填備註與確認按鈕 -->
+        <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <input type="text" id="note-input" maxlength="30" placeholder="備註（選填，如：午餐、捷運）"
+            class="flex-1 px-4 py-3 text-sm text-slate-700 bg-slate-50 border border-slate-200/80 rounded-2xl focus:bg-white focus:border-indigo-500 focus:outline-none transition-colors" />
+          <button type="submit" id="submit-expense-btn"
+            class="px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold text-sm shadow-md shadow-indigo-200 transition-all whitespace-nowrap">
+            確認新增
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 4. 下方明細列表 -->
+    <section class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+          <span>近期消費明細</span>
+        </h2>
+        <button type="button" id="clear-all-btn" class="hidden text-xs font-semibold text-rose-500 hover:text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-xl transition-colors">
+          清空全部
+        </button>
+      </div>
+
+      <!-- 明細列表容器 -->
+      <div id="expense-list" class="space-y-2.5 max-h-[380px] overflow-y-auto pr-0.5">
+        <!-- 動態渲染列表項目 -->
+      </div>
+
+      <!-- 空狀態提示 -->
+      <div id="empty-state" class="py-10 text-center">
+        <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-slate-50 text-slate-300 flex items-center justify-center text-2xl">
+          🧾
+        </div>
+        <p class="text-sm font-medium text-slate-500">目前還沒有任何記帳紀錄</p>
+        <p class="text-xs text-slate-400 mt-1">點選上方「食、衣、住、行、娛樂」開始記錄吧！</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- 自訂確認視窗 Modal（取代原生 confirm()） -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-fade-in">
+    <div class="bg-white rounded-3xl max-w-xs w-full p-6 shadow-xl border border-slate-100 transform transition-all">
+      <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-500 flex items-center justify-center text-2xl mb-4 mx-auto">
+        ⚠️
+      </div>
+      <h3 id="modal-title" class="text-base font-bold text-slate-900 text-center mb-1.5">確定要清空所有紀錄嗎？</h3>
+      <p id="modal-desc" class="text-xs text-slate-500 text-center mb-6 leading-relaxed">
+        此操作將會刪除所有已儲存的記帳資料且無法復原。
+      </p>
+      <div class="flex gap-2.5">
+        <button type="button" id="modal-cancel-btn" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors">
+          取消
+        </button>
+        <button type="button" id="modal-confirm-btn" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-bold text-xs shadow-sm shadow-rose-200 transition-colors">
+          確定清空
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量級操作提示 Toast -->
+  <div id="toast-notification" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-300">
+    <div class="bg-slate-800/95 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2">
+      <span id="toast-icon">✅</span>
+      <span id="toast-message">已新增紀錄</span>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * 應用程式狀態與設定
+     */
+    const STORAGE_KEY = 'daily_expense_tracker_v1';
+
+    // 五大分類的完整設計 Token（名稱、Emoji、主題色、Tailwind 樣式）
+    const CATEGORIES = {
+      food: {
+        id: 'food',
+        name: '食',
+        icon: '🍜',
+        barColor: 'bg-amber-400',
+        dotColor: 'bg-amber-400',
+        badgeBg: 'bg-amber-50',
+        badgeText: 'text-amber-700',
+        borderRing: 'border-amber-400 ring-4 ring-amber-400/15',
+        btnBg: 'bg-amber-500 hover:bg-amber-600 shadow-amber-200'
+      },
+      clothing: {
+        id: 'clothing',
+        name: '衣',
+        icon: '👕',
+        barColor: 'bg-pink-400',
+        dotColor: 'bg-pink-400',
+        badgeBg: 'bg-pink-50',
+        badgeText: 'text-pink-700',
+        borderRing: 'border-pink-400 ring-4 ring-pink-400/15',
+        btnBg: 'bg-pink-500 hover:bg-pink-600 shadow-pink-200'
+      },
+      housing: {
+        id: 'housing',
+        name: '住',
+        icon: '🏠',
+        barColor: 'bg-emerald-400',
+        dotColor: 'bg-emerald-400',
+        badgeBg: 'bg-emerald-50',
+        badgeText: 'text-emerald-700',
+        borderRing: 'border-emerald-400 ring-4 ring-emerald-400/15',
+        btnBg: 'bg-emerald-500 hover:bg-emerald-600 shadow-emerald-200'
+      },
+      transport: {
+        id: 'transport',
+        name: '行',
+        icon: '🚌',
+        barColor: 'bg-sky-400',
+        dotColor: 'bg-sky-400',
+        badgeBg: 'bg-sky-50',
+        badgeText: 'text-sky-700',
+        borderRing: 'border-sky-400 ring-4 ring-sky-400/15',
+        btnBg: 'bg-sky-500 hover:bg-sky-600 shadow-sky-200'
+      },
+      entertainment: {
+        id: 'entertainment',
+        name: '娛樂',
+        icon: '🎮',
+        barColor: 'bg-purple-400',
+        dotColor: 'bg-purple-400',
+        badgeBg: 'bg-purple-50',
+        badgeText: 'text-purple-700',
+        borderRing: 'border-purple-400 ring-4 ring-purple-400/15',
+        btnBg: 'bg-purple-500 hover:bg-purple-600 shadow-purple-200'
+      }
+    };
+
+    // 狀態變數
+    let expenses = [];
+    let activeCategory = null;
+    let toastTimeout = null;
+
+    // DOM 元素快取
+    const dom = {
+      currentDate: document.getElementById('current-date-display'),
+      totalAmount: document.getElementById('total-amount'),
+      recordCountBadge: document.getElementById('record-count-badge'),
+      progressBarContainer: document.getElementById('progress-bar-container'),
+      categoryLegend: document.getElementById('category-legend'),
+      catButtons: document.querySelectorAll('.cat-btn'),
+      inputPanel: document.getElementById('input-panel'),
+      selectedCatIcon: document.getElementById('selected-cat-icon'),
+      selectedCatName: document.getElementById('selected-cat-name'),
+      closePanelBtn: document.getElementById('close-panel-btn'),
+      expenseForm: document.getElementById('expense-form'),
+      amountInput: document.getElementById('amount-input'),
+      clearAmountBtn: document.getElementById('clear-amount-btn'),
+      amountErrorMsg: document.getElementById('amount-error-msg'),
+      quickAddBtns: document.querySelectorAll('.quick-add-btn'),
+      noteInput: document.getElementById('note-input'),
+      submitExpenseBtn: document.getElementById('submit-expense-btn'),
+      expenseList: document.getElementById('expense-list'),
+      emptyState: document.getElementById('empty-state'),
+      clearAllBtn: document.getElementById('clear-all-btn'),
+      confirmModal: document.getElementById('confirm-modal'),
+      modalCancelBtn: document.getElementById('modal-cancel-btn'),
+      modalConfirmBtn: document.getElementById('modal-confirm-btn'),
+      toast: document.getElementById('toast-notification'),
+      toastIcon: document.getElementById('toast-icon'),
+      toastMessage: document.getElementById('toast-message')
+    };
+
+    /**
+     * 初始化應用程式
+     */
+    function initApp() {
+      displayTodayDate();
+      loadExpensesFromStorage();
+      bindEvents();
+      renderAll();
+    }
+
+    /**
+     * 顯示今日日期
+     */
+    function displayTodayDate() {
+      const now = new Date();
+      const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' };
+      dom.currentDate.textContent = now.toLocaleDateString('zh-TW', options);
+    }
+
+    /**
+     * 從 localStorage 讀取記帳資料（含錯誤處理）
+     */
+    function loadExpensesFromStorage() {
+      try {
+        const rawData = localStorage.getItem(STORAGE_KEY);
+        if (rawData) {
+          const parsed = JSON.parse(rawData);
+          if (Array.isArray(parsed)) {
+            expenses = parsed;
+          }
+        }
+      } catch (error) {
+        console.error('讀取本機記帳資料失敗:', error);
+        expenses = [];
+      }
+    }
+
+    /**
+     * 將記帳資料寫入 localStorage
+     */
+    function saveExpensesToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+      } catch (error) {
+        console.error('儲存本機記帳資料失敗:', error);
+        showToast('儲存空間已滿，無法寫入本機紀錄', '⚠️');
+      }
+    }
+
+    /**
+     * 綁定所有互動事件
+     */
+    function bindEvents() {
+      // 1. 五大分類按鈕點擊
+      dom.catButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const categoryId = btn.dataset.category;
+          openInputPanel(categoryId);
+        });
+      });
+
+      // 2. 關閉輸入面板
+      dom.closePanelBtn.addEventListener('click', closeInputPanel);
+
+      // 3. 快速金額累加 (+50, +100, +500, +1000)
+      dom.quickAddBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const addValue = parseInt(btn.dataset.add, 10) || 0;
+          const currentVal = parseInt(dom.amountInput.value, 10) || 0;
+          const newVal = currentVal + addValue;
+          dom.amountInput.value = newVal;
+          toggleClearAmountButton();
+          hideAmountError();
+          dom.amountInput.focus();
+        });
+      });
+
+      // 4. 金額輸入框即時監聽
+      dom.amountInput.addEventListener('input', () => {
+        toggleClearAmountButton();
+        hideAmountError();
+      });
+
+      // 5. 歸零按鈕
+      dom.clearAmountBtn.addEventListener('click', () => {
+        dom.amountInput.value = '';
+        toggleClearAmountButton();
+        dom.amountInput.focus();
+      });
+
+      // 6. 表單送出（新增記帳）
+      dom.expenseForm.addEventListener('submit', handleAddExpense);
+
+      // 7. 清空全部按鈕（開啟自訂 Modal）
+      dom.clearAllBtn.addEventListener('click', () => {
+        if (expenses.length === 0) return;
+        dom.confirmModal.classList.remove('hidden');
+      });
+
+      // 8. 自訂 Modal 取消與確認
+      dom.modalCancelBtn.addEventListener('click', () => {
+        dom.confirmModal.classList.add('hidden');
+      });
+
+      dom.modalConfirmBtn.addEventListener('click', () => {
+        expenses = [];
+        saveExpensesToStorage();
+        renderAll();
+        dom.confirmModal.classList.add('hidden');
+        showToast('已清空所有記帳紀錄', '🗑️');
+      });
+
+      // 點擊 Modal 背景也可關閉
+      dom.confirmModal.addEventListener('click', (e) => {
+        if (e.target === dom.confirmModal) {
+          dom.confirmModal.classList.add('hidden');
+        }
+      });
+    }
+
+    /**
+     * 開啟並切換分類輸入面板
+     */
+    function openInputPanel(categoryId) {
+      const cat = CATEGORIES[categoryId];
+      if (!cat) return;
+
+      // 若重複點擊已開啟的同分類，則收合面板
+      if (activeCategory === categoryId && !dom.inputPanel.classList.contains('hidden')) {
+        closeInputPanel();
+        return;
+      }
+
+      activeCategory = categoryId;
+
+      // 更新分類按鈕的選中視覺狀態
+      dom.catButtons.forEach(btn => {
+        const isSelected = btn.dataset.category === categoryId;
+        // 重置邊框樣式
+        btn.className = 'cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none ' +
+          (isSelected ? cat.borderRing : 'border-transparent');
+      });
+
+      // 更新輸入面板內的分類標題與主題色
+      dom.selectedCatIcon.textContent = cat.icon;
+      dom.selectedCatIcon.className = `w-8 h-8 rounded-lg flex items-center justify-center text-lg ${cat.badgeBg}`;
+      dom.selectedCatName.textContent = cat.name;
+      
+      // 讓送出按鈕跟隨分類主題色
+      dom.submitExpenseBtn.className = `px-6 py-3 rounded-2xl text-white font-bold text-sm shadow-md transition-all whitespace-nowrap active:scale-95 ${cat.btnBg}`;
+
+      // 顯示面板並自動聚焦數字鍵盤
+      dom.inputPanel.classList.remove('hidden');
+      hideAmountError();
+      
+      // 稍微延遲確保在手機瀏覽器能順利喚起數字鍵盤
+      setTimeout(() => {
+        dom.amountInput.focus();
+      }, 50);
+    }
+
+    /**
+     * 關閉輸入面板並重置選取狀態
+     */
+    function closeInputPanel() {
+      activeCategory = null;
+      dom.inputPanel.classList.add('hidden');
+      dom.amountInput.value = '';
+      dom.noteInput.value = '';
+      toggleClearAmountButton();
+      hideAmountError();
+
+      dom.catButtons.forEach(btn => {
+        btn.className = 'cat-btn group flex flex-col items-center justify-center py-3.5 px-1 rounded-2xl bg-white border-2 border-transparent shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-95 transition-all duration-200 focus:outline-none';
+      });
+    }
+
+    /**
+     * 切換金額框右側的「歸零」按鈕顯示
+     */
+    function toggleClearAmountButton() {
+      if (dom.amountInput.value.length > 0) {
+        dom.clearAmountBtn.classList.remove('hidden');
+      } else {
+        dom.clearAmountBtn.classList.add('hidden');
+      }
+    }
+
+    function hideAmountError() {
+      dom.amountErrorMsg.classList.add('hidden');
+      dom.amountInput.classList.remove('border-rose-400', 'focus:border-rose-500');
+    }
+
+    /**
+     * 處理新增一筆記帳紀錄
+     */
+    function handleAddExpense(e) {
+      e.preventDefault();
+      if (!activeCategory) return;
+
+      const amount = parseInt(dom.amountInput.value, 10);
+      if (isNaN(amount) || amount <= 0) {
+        dom.amountErrorMsg.classList.remove('hidden');
+        dom.amountInput.classList.add('border-rose-400', 'focus:border-rose-500');
+        dom.amountInput.focus();
+        return;
+      }
+
+      const rawNote = dom.noteInput.value.trim();
+      const cat = CATEGORIES[activeCategory];
+
+      const newRecord = {
+        id: Date.now().toString() + Math.random().toString(36).substring(2, 6),
+        category: activeCategory,
+        amount: amount,
+        note: rawNote || `${cat.name}支出`,
+        timestamp: new Date().toISOString()
+      };
+
+      // 新增至陣列最前端（最新紀錄在最上方）
+      expenses.unshift(newRecord);
+      saveExpensesToStorage();
+      renderAll();
+
+      // 重置輸入欄位並收合面板
+      const addedCatName = cat.name;
+      closeInputPanel();
+      showToast(`已新增 ${addedCatName} NT$ ${amount.toLocaleString()}`, '✅');
+    }
+
+    /**
+     * 刪除單筆記帳紀錄
+     */
+    function deleteExpense(id) {
+      expenses = expenses.filter(item => item.id !== id);
+      saveExpensesToStorage();
+      renderAll();
+      showToast('已刪除該筆紀錄', '🗑️');
+    }
+
+    /**
+     * 渲染所有畫面區塊（總金額、比例條、明細列表）
+     */
+    function renderAll() {
+      renderSummaryAndChart();
+      renderExpenseList();
+    }
+
+    /**
+     * 渲染上方總花費與多段比例條
+     */
+    function renderSummaryAndChart() {
+      // 計算總金額與各分類小計
+      let total = 0;
+      const categoryTotals = {
+        food: 0,
+        clothing: 0,
+        housing: 0,
+        transport: 0,
+        entertainment: 0
+      };
+
+      expenses.forEach(item => {
+        total += item.amount;
+        if (categoryTotals[item.category] !== undefined) {
+          categoryTotals[item.category] += item.amount;
+        }
+      });
+
+      // 更新總金額千分位顯示
+      dom.totalAmount.textContent = total.toLocaleString('zh-TW');
+      dom.recordCountBadge.textContent = `${expenses.length} 筆紀錄`;
+
+      // 清空並重建比例條與圖例
+      dom.progressBarContainer.innerHTML = '';
+      dom.categoryLegend.innerHTML = '';
+
+      if (total === 0) {
+        dom.progressBarContainer.innerHTML = '<div class="w-full h-full bg-slate-200/60 rounded-full"></div>';
+        dom.categoryLegend.innerHTML = '<span class="text-slate-400">尚無花費資料，點擊下方分類開始記帳</span>';
+        return;
+      }
+
+      // 依照金額由大到小排序有花費的分類
+      const activeCats = Object.keys(categoryTotals)
+        .filter(catId => categoryTotals[catId] > 0)
+        .sort((a, b) => categoryTotals[b] - categoryTotals[a]);
+
+      activeCats.forEach(catId => {
+        const cat = CATEGORIES[catId];
+        const catAmount = categoryTotals[catId];
+        const percentage = ((catAmount / total) * 100).toFixed(1);
+
+        // 1. 建立進度條色塊
+        const segment = document.createElement('div');
+        segment.className = `${cat.barColor} h-full first:rounded-l-full last:rounded-r-full transition-all duration-500`;
+        segment.style.width = `${percentage}%`;
+        segment.title = `${cat.name}: NT$ ${catAmount.toLocaleString()} (${percentage}%)`;
+        dom.progressBarContainer.appendChild(segment);
+
+        // 2. 建立下方圖例小標籤
+        const legendItem = document.createElement('div');
+        legendItem.className = 'flex items-center gap-1.5 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-100';
+        legendItem.innerHTML = `
+          <span class="w-2 h-2 rounded-full ${cat.dotColor}"></span>
+          <span class="font-medium text-slate-700">${cat.name}</span>
+          <span class="text-slate-400">${Math.round(percentage)}%</span>
+        `;
+        dom.categoryLegend.appendChild(legendItem);
+      });
+    }
+
+    /**
+     * 渲染下方消費明細列表
+     */
+    function renderExpenseList() {
+      dom.expenseList.innerHTML = '';
+
+      if (expenses.length === 0) {
+        dom.emptyState.classList.remove('hidden');
+        dom.clearAllBtn.classList.add('hidden');
+        return;
+      }
+
+      dom.emptyState.classList.add('hidden');
+      dom.clearAllBtn.classList.remove('hidden');
+
+      expenses.forEach(item => {
+        const cat = CATEGORIES[item.category] || CATEGORIES.food;
+        const formattedTime = formatTimestamp(item.timestamp);
+
+        const row = document.createElement('div');
+        row.className = 'group flex items-center justify-between p-3 rounded-2xl bg-slate-50/70 hover:bg-slate-100/80 border border-slate-100 transition-colors';
+
+        // 安全防範 XSS：使用 textContent 填入備註文字
+        const leftPart = document.createElement('div');
+        leftPart.className = 'flex items-center gap-3 min-w-0';
+
+        const iconBox = document.createElement('div');
+        iconBox.className = `w-10 h-10 rounded-xl ${cat.badgeBg} flex items-center justify-center text-lg shrink-0`;
+        iconBox.textContent = cat.icon;
+
+        const textBox = document.createElement('div');
+        textBox.className = 'min-w-0';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'flex items-center gap-1.5';
+
+        const badge = document.createElement('span');
+        badge.className = `text-[11px] font-bold px-1.5 py-0.5 rounded-md ${cat.badgeBg} ${cat.badgeText} shrink-0`;
+        badge.textContent = cat.name;
+
+        const noteSpan = document.createElement('span');
+        noteSpan.className = 'text-sm font-semibold text-slate-800 truncate';
+        noteSpan.textContent = item.note;
+
+        titleRow.appendChild(badge);
+        titleRow.appendChild(noteSpan);
+
+        const timeDiv = document.createElement('div');
+        timeDiv.className = 'text-[11px] text-slate-400 mt-0.5';
+        timeDiv.textContent = formattedTime;
+
+        textBox.appendChild(titleRow);
+        textBox.appendChild(timeDiv);
+        leftPart.appendChild(iconBox);
+        leftPart.appendChild(textBox);
+
+        // 右側：金額與刪除按鈕
+        const rightPart = document.createElement('div');
+        rightPart.className = 'flex items-center gap-2.5 shrink-0 ml-2';
+
+        const amountSpan = document.createElement('span');
+        amountSpan.className = 'text-sm sm:text-base font-bold text-slate-900';
+        amountSpan.textContent = `-NT$ ${item.amount.toLocaleString('zh-TW')}`;
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'w-8 h-8 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 active:scale-90 flex items-center justify-center transition-all';
+        deleteBtn.title = '刪除此筆紀錄';
+        deleteBtn.innerHTML = `
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+          </svg>
+        `;
+        deleteBtn.addEventListener('click', () => deleteExpense(item.id));
+
+        rightPart.appendChild(amountSpan);
+        rightPart.appendChild(deleteBtn);
+
+        row.appendChild(leftPart);
+        row.appendChild(rightPart);
+        dom.expenseList.appendChild(row);
+      });
+    }
+
+    /**
+     * 格式化時間顯示（若為今天則顯示「今天 HH:mm」，否則顯示「MM/DD HH:mm」）
+     */
+    function formatTimestamp(isoString) {
+      const date = new Date(isoString);
+      const now = new Date();
+      const isToday = date.toDateString() === now.toDateString();
+
+      const hours = String(date.getHours()).padStart(2, '0');
+      const minutes = String(date.getMinutes()).padStart(2, '0');
+
+      if (isToday) {
+        return `今天 ${hours}:${minutes}`;
+      }
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${month}/${day} ${hours}:${minutes}`;
+    }
+
+    /**
+     * 顯示底部輕量提示 Toast
+     */
+    function showToast(message, icon = '✅') {
+      dom.toastMessage.textContent = message;
+      dom.toastIcon.textContent = icon;
+      dom.toast.classList.remove('opacity-0', 'translate-y-2');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        dom.toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2200);
+    }
+
+    // 啟動應用
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
 </body>
 </html>
